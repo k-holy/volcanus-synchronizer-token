@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -59,27 +59,23 @@ class TokenProcessor
 		$this->config['capacity'] = 10; // トークン保持容量
 		$this->config['generator'] = null; // トークン値生成関数
         $this->config['tokenClass'] = Token::class; // トークンクラス名
+		$this->config['consume'] = false; // 検証に成功したトークンを破棄する (使い捨てにする) かどうか
 		if (!empty($configurations)) {
 			foreach ($configurations as $name => $value) {
 				$this->config($name, $value);
 			}
 		}
 		if ($this->config['generator'] === null) {
-			$this->config['generator'] = (function_exists('openssl_random_pseudo_bytes'))
-				? function () {
-					return rtrim(strtr(base64_encode(openssl_random_pseudo_bytes(48)), '+/', '-_'), '='); // 64byte random string
-				}
-				: function () {
-					$chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.';
-					$max = strlen($chars) - 1;
-					$random = '';
-					for ($i = 0; $i < 64; $i++) {
-						$random .= $chars[mt_rand(0, $max)];
-					}
-					return $random; // 64byte random string
-				};
+			// 暗号論的に安全な乱数 (random_bytes) でトークン値を生成する
+			$this->config['generator'] = function () {
+				return rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '='); // 64byte random string
+			};
 		}
-		$this->tokens = $storage->getAttributes();
+		// ストレージにトークン以外の値が含まれている場合は無視する
+		$this->tokens = array_values(array_filter(
+			$storage->getAttributes(),
+			fn($token) => $token instanceof TokenInterface
+		));
 		$this->storage = $storage;
 		return $this;
 	}
@@ -108,11 +104,18 @@ class TokenProcessor
 					break;
 				case 'lifetime':
 				case 'capacity':
-					if (!is_int($value) && !ctype_digit($value)) {
+					if (!is_int($value) && (!is_string($value) || !ctype_digit($value))) {
 						throw new \InvalidArgumentException(
 							sprintf('The config parameter "%s" only accepts numeric.', $name));
 					}
 					$value = intval($value);
+					break;
+				case 'consume':
+					if (!is_bool($value) && !is_int($value) && (!is_string($value) || !ctype_digit($value))) {
+						throw new \InvalidArgumentException(
+							sprintf('The config parameter "%s" only accepts boolean or numeric.', $name));
+					}
+					$value = (bool)$value;
 					break;
 				case 'generator':
 					if (!is_callable($value)) {
@@ -127,7 +130,11 @@ class TokenProcessor
                     }
                     if (!class_exists($value)) {
                         throw new \InvalidArgumentException(
-                            sprintf('The tokenClass "%s" does not exists.', $name));
+                            sprintf('The tokenClass "%s" does not exists.', $value));
+                    }
+                    if (!is_a($value, TokenInterface::class, true)) {
+                        throw new \InvalidArgumentException(
+                            sprintf('The tokenClass "%s" must implement %s.', $value, TokenInterface::class));
                     }
                     break;
 				default:
@@ -172,9 +179,9 @@ class TokenProcessor
 	 *
 	 * @param int|null $time 発行日時のタイムスタンプ
 	 * @param string|null $suffix トークン名の接尾辞
-	 * @return Token トークン
+	 * @return TokenInterface トークン
 	 */
-	public function generate(?int $time = null, ?string $suffix = null): Token
+	public function generate(?int $time = null, ?string $suffix = null): TokenInterface
     {
 		if ($time === null) {
 			$time = time();
@@ -215,9 +222,12 @@ class TokenProcessor
 			$time = time();
 		}
 		$tokenName = $this->getTokenName($suffix);
-		foreach ($this->tokens as $token) {
-            /** @var TokenInterface $token */
+		foreach ($this->tokens as $index => $token) {
 			if ($token->valid($tokenName, $tokenValue, $time)) {
+				// 使い捨ての場合は検証に成功したトークンを破棄する (同じトークンでの再送信を防ぐ)
+				if ($this->config('consume')) {
+					array_splice($this->tokens, $index, 1);
+				}
 				$this->storage->save($this->tokens);
 				return true;
 			}

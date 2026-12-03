@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -233,6 +233,121 @@ class TokenProcessorTest extends \PHPUnit\Framework\TestCase
         $processor = new TokenProcessor($storage);
 
         $this->assertFalse($processor->check(null));
+    }
+
+
+    public function testGeneratedTokenValueIsUrlSafeRandomString()
+    {
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn([]);
+        $processor = new TokenProcessor($storage);
+
+        $value1 = $processor->generate()->getValue();
+        $value2 = $processor->generate()->getValue();
+        $this->assertMatchesRegularExpression('/\\A[A-Za-z0-9_-]{64}\\z/', $value1);
+        $this->assertNotEquals($value1, $value2);
+    }
+
+    public function testConfigRaiseExceptionWhenLifetimeIsNotIntOrDigit()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn([]);
+        new TokenProcessor($storage, [
+            'lifetime' => 1.5,
+        ]);
+    }
+
+    public function testConfigRaiseExceptionWhenTokenClassDoesNotImplementTokenInterface()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn([]);
+        new TokenProcessor($storage, [
+            'tokenClass' => \stdClass::class,
+        ]);
+    }
+
+    public function testIgnoreNonTokenAttributesInStorage()
+    {
+        $token = new \Volcanus\SynchronizerToken\Token('csrf_token', 'value');
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn(['invalid', $token, null]);
+        $processor = new TokenProcessor($storage);
+
+        $this->assertCount(1, $processor->getTokens());
+        $this->assertTrue($processor->check('value'));
+    }
+
+
+    public function testCheckDoesNotConsumeTokenByDefault()
+    {
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn([]);
+        $processor = new TokenProcessor($storage);
+
+        $token = $processor->generate();
+        $this->assertTrue($processor->check($token->getValue()));
+        $this->assertTrue($processor->check($token->getValue()));
+        $this->assertCount(1, $processor->getTokens());
+    }
+
+    public function testCheckConsumeToken()
+    {
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn([]);
+        $processor = new TokenProcessor($storage, [
+            'consume' => true,
+        ]);
+
+        $token1 = $processor->generate();
+        $token2 = $processor->generate();
+
+        $storage->expects($this->once())
+            ->method('save')
+            ->with($this->equalTo([$token2]));
+
+        $this->assertTrue($processor->check($token1->getValue()));
+        $this->assertFalse($processor->check($token1->getValue()));
+        $this->assertSame([$token2], $processor->getTokens());
+    }
+
+    public function testCheckConsumeLastTokenSaveEmptyAttributes()
+    {
+        $_SESSION = [];
+        $storage = new \Volcanus\SynchronizerToken\Storage\NativeSessionStorage('test_consume');
+        $processor = new TokenProcessor($storage, [
+            'consume' => true,
+        ]);
+        $token = $processor->generate();
+        $this->assertCount(1, $_SESSION['test_consume']);
+
+        $this->assertTrue($processor->check($token->getValue()));
+        $this->assertSame([], $_SESSION['test_consume']);
+
+        $processor = new TokenProcessor(
+            new \Volcanus\SynchronizerToken\Storage\NativeSessionStorage('test_consume'),
+            ['consume' => true]
+        );
+        $this->assertFalse($processor->check($token->getValue()));
+        $_SESSION = [];
+    }
+
+    public function testConfigRaiseExceptionWhenConsumeIsInvalid()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        /** @var $storage StorageInterface|MockObject */
+        $storage = $this->createMock(StorageInterface::class);
+        $storage->method('getAttributes')->willReturn([]);
+        new TokenProcessor($storage, [
+            'consume' => 'yes',
+        ]);
     }
 
 }

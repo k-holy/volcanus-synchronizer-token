@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -48,7 +48,10 @@ class SymfonySessionStorage implements StorageInterface
     public function getAttributes(): array
     {
         if ($this->session->has($this->name)) {
-            return $this->session->get($this->name);
+            $attributes = $this->session->get($this->name);
+            if (is_array($attributes)) {
+                return $attributes;
+            }
         }
         return [];
     }
@@ -61,7 +64,8 @@ class SymfonySessionStorage implements StorageInterface
      */
     public function save(array $attributes = []): StorageInterface
     {
-        if (!empty($attributes)) {
+        // 引数が指定された場合は空の配列でも置き換える (全トークンを消費した場合など)
+        if (func_num_args() >= 1) {
             $this->session->set($this->name, $attributes);
         }
         return $this;

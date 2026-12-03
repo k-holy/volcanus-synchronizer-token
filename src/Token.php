@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -101,7 +101,8 @@ class Token implements TokenInterface
      */
     public function equals(string $name, string $value): bool
     {
-        return ($this->getName() === $name && $this->getValue() === $value);
+        // トークン値はタイミング攻撃を防ぐため hash_equals() で比較する
+        return ($this->getName() === $name && hash_equals($this->getValue(), $value));
     }
 
     /**

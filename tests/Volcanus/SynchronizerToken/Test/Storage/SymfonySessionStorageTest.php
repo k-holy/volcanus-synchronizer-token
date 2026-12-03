@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -72,5 +72,29 @@ class SymfonySessionStorageTest extends \PHPUnit\Framework\TestCase
 		$storage = new SymfonySessionStorage('storageName', $session);
 		$storage->save($attributes);
 	}
+
+
+    public function testSaveEmptyAttributesSetToAdapter()
+    {
+        /** @var $session SessionInterface|MockObject */
+        $session = $this->createMock(SessionInterface::class);
+        $session->expects($this->once())
+            ->method('set')
+            ->with($this->equalTo('storageName'), $this->equalTo([]));
+
+        $storage = new SymfonySessionStorage('storageName', $session);
+        $storage->save([]);
+    }
+
+    public function testSaveWithoutArgumentDoesNotSetToAdapter()
+    {
+        /** @var $session SessionInterface|MockObject */
+        $session = $this->createMock(SessionInterface::class);
+        $session->expects($this->never())
+            ->method('set');
+
+        $storage = new SymfonySessionStorage('storageName', $session);
+        $storage->save();
+    }
 
 }

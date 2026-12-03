@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -60,6 +60,25 @@ class NativeSessionStorageTest extends \PHPUnit\Framework\TestCase
         $storage->save($attributes);
         $this->assertEquals($attributes, $storage->getAttributes());
         $this->assertEquals($attributes, $_SESSION['storageName']);
+    }
+
+
+    public function testIgnoreSessionValueWhichIsNotArray()
+    {
+        $_SESSION['test_not_array'] = 'invalid';
+        $storage = new NativeSessionStorage('test_not_array');
+        $this->assertEquals([], $storage->getAttributes());
+        unset($_SESSION['test_not_array']);
+    }
+
+
+    public function testSaveEmptyAttributesClearSession()
+    {
+        $storage = new NativeSessionStorage('storageName', ['foo', 'bar']);
+        $storage->save();
+        $storage->save([]);
+        $this->assertEquals([], $storage->getAttributes());
+        $this->assertEquals([], $_SESSION['storageName']);
     }
 
 }
