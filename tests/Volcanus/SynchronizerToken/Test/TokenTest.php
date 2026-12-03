@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -160,5 +160,14 @@ class TokenTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals($token->getValue(), $test->getValue());
 		$this->assertEquals($token->getExpire(), $test->getExpire());
 	}
+
+
+    public function testEqualsReturnFalseWhenValueIsDifferentLength()
+    {
+        $token = new Token('csrf_token', 'abcdef');
+        $this->assertFalse($token->equals('csrf_token', 'abc'));
+        $this->assertFalse($token->equals('csrf_token', ''));
+        $this->assertTrue($token->equals('csrf_token', 'abcdef'));
+    }
 
 }

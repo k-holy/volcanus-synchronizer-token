@@ -1,6 +1,6 @@
 <?php
 /**
- * Volcanus libraries for PHP 8.1~
+ * Volcanus libraries for PHP 8.3~
  *
  * @copyright k-holy <k.holy74@gmail.com>
  * @license The MIT License (MIT)
@@ -38,7 +38,7 @@ class NativeSessionStorage implements StorageInterface
         $this->attributes = [];
         if (!empty($attributes)) {
             $this->attributes = $attributes;
-        } elseif (isset($_SESSION[$name])) {
+        } elseif (isset($_SESSION[$name]) && is_array($_SESSION[$name])) {
             $this->attributes = $_SESSION[$name];
         }
     }
@@ -61,7 +61,8 @@ class NativeSessionStorage implements StorageInterface
      */
     public function save(array $attributes = []): StorageInterface
     {
-        if (!empty($attributes)) {
+        // 引数が指定された場合は空の配列でも置き換える (全トークンを消費した場合など)
+        if (func_num_args() >= 1) {
             $this->attributes = $attributes;
         }
         $_SESSION[$this->name] = $this->attributes;
